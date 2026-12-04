@@ -1,7 +1,8 @@
--- AnimaRosas | emotes de pelea + packs para R15
+-- AnimaRosas | emotes de pelea + packs para R15 + correr al moverse + resize + velocidad
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 local lp = Players.LocalPlayer
 
 -- ====== EMOTES (casillas rosas) {nombre, id del catálogo} ======
@@ -13,6 +14,13 @@ local EMOTES = {
     {"Patada MMA", 88347541858075},
     {"Salto de tigre", 122990265693059},
     {"Puñetazo", 91107792756845},
+}
+
+-- ====== CORRER (botones verdes - solo al moverse) {nombre, id de animación} ======
+local RUN_ANIMS = {
+    {"Correr", 110208399858856},
+    {"Correr 2", 90807462092697},
+    {"Correr 3", 77006192486785},
 }
 
 -- ====== PACKS (casillas blancas) {nombre, id del bundle, esR6} ======
@@ -35,15 +43,24 @@ gui.ResetOnSpawn = false
 gui.Parent = parent
 
 local PINK, DARK, LIGHT = Color3.fromRGB(255,105,180), Color3.fromRGB(219,60,140), Color3.fromRGB(255,214,232)
+local GREEN, GREEN_DARK = Color3.fromRGB(46, 204, 113), Color3.fromRGB(30, 145, 80)
 local WHITE = Color3.new(1,1,1)
 
-local function corner(o, r) local c = Instance.new("UICorner", o) c.CornerRadius = UDim.new(0, r or 12) end
+local MIN_W, MIN_H = 340, 440
+local DEF_W, DEF_H = 420, 620
+
+local function corner(o, r)
+    local c = Instance.new("UICorner", o)
+    c.CornerRadius = UDim.new(0, r or 12)
+    return c
+end
 
 local main = Instance.new("Frame", gui)
-main.Size = UDim2.new(0, 420, 0, 580)
-main.Position = UDim2.new(0.5, -210, 0.5, -290)
+main.Size = UDim2.new(0, DEF_W, 0, DEF_H)
+main.Position = UDim2.new(0.5, -DEF_W/2, 0.5, -DEF_H/2)
 main.BackgroundColor3 = PINK
 main.BorderSizePixel = 0
+main.Active = true
 corner(main, 18)
 
 local title = Instance.new("TextLabel", main)
@@ -52,7 +69,7 @@ title.Position = UDim2.new(0, 15, 0, 5)
 title.BackgroundTransparency = 1
 title.Text = "AnimaRosas"
 title.Font = Enum.Font.GothamBold
-title.TextSize = 32
+title.TextSize = 30
 title.TextColor3 = WHITE
 title.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -77,38 +94,83 @@ body.Position = UDim2.new(0, 0, 0, 60)
 body.BackgroundTransparency = 1
 
 local status = Instance.new("TextLabel", body)
-status.Size = UDim2.new(1, -30, 0, 24)
+status.Size = UDim2.new(1, -30, 0, 22)
 status.Position = UDim2.new(0, 15, 0, 0)
 status.BackgroundTransparency = 1
-status.Text = "Elegí un emote o un pack"
+status.Text = "Elegí un emote, correr o un pack"
 status.Font = Enum.Font.Gotham
-status.TextSize = 16
+status.TextSize = 15
 status.TextColor3 = WHITE
 status.TextXAlignment = Enum.TextXAlignment.Left
+status.TextTruncate = Enum.TextTruncate.AtEnd
 
-local function button(txt, x, y, w, h)
+local function button(txt, x, y, w, h, bg)
     local b = Instance.new("TextButton", body)
     b.Size = UDim2.new(0, w, 0, h)
     b.Position = UDim2.new(0, x, 0, y)
-    b.BackgroundColor3 = DARK
+    b.BackgroundColor3 = bg or DARK
     b.Text = txt
     b.Font = Enum.Font.GothamBold
-    b.TextSize = 16
+    b.TextSize = 15
     b.TextColor3 = WHITE
     corner(b, 12)
     return b
 end
 
-local randBtn  = button("🎲 Aleatoria", 15, 32, 125, 40)
-local pauseBtn = button("⏸ Parar", 150, 32, 125, 40)
-local backBtn  = button("↩ Volver", 285, 32, 120, 40)
-local stopBtn  = button("⏹ Detener", 15, 80, 125, 36)
-local autoBtn  = button("Auto: OFF", 150, 80, 125, 36)
-local loopBtn  = button("Loop: ON", 285, 80, 120, 36)
+local randBtn  = button("🎲 Aleatoria", 15, 28, 125, 36)
+local pauseBtn = button("⏸ Parar", 150, 28, 125, 36)
+local backBtn  = button("↩ Volver", 285, 28, 120, 36)
+local stopBtn  = button("⏹ Detener", 15, 70, 125, 34)
+local autoBtn  = button("Auto: OFF", 150, 70, 125, 34)
+local loopBtn  = button("Loop: ON", 285, 70, 120, 34)
 
+-- ====== Barra de velocidad (emotes + correr) ======
+local animSpeed = 1.0
+local MIN_SPEED, MAX_SPEED = 0.2, 2.5
+
+local speedBarBg = Instance.new("Frame", body)
+speedBarBg.Size = UDim2.new(1, -30, 0, 30)
+speedBarBg.Position = UDim2.new(0, 15, 0, 110)
+speedBarBg.BackgroundColor3 = LIGHT
+speedBarBg.BorderSizePixel = 0
+corner(speedBarBg, 10)
+
+local speedLabel = Instance.new("TextLabel", speedBarBg)
+speedLabel.Size = UDim2.new(0, 118, 1, 0)
+speedLabel.Position = UDim2.new(0, 8, 0, 0)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "Velocidad: 1.0x"
+speedLabel.Font = Enum.Font.GothamBold
+speedLabel.TextSize = 13
+speedLabel.TextColor3 = DARK
+speedLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+local sliderTrack = Instance.new("TextButton", speedBarBg)
+sliderTrack.Size = UDim2.new(1, -134, 0, 12)
+sliderTrack.Position = UDim2.new(0, 126, 0.5, -6)
+sliderTrack.BackgroundColor3 = DARK
+sliderTrack.Text = ""
+sliderTrack.AutoButtonColor = false
+corner(sliderTrack, 6)
+
+local sliderFill = Instance.new("Frame", sliderTrack)
+sliderFill.Size = UDim2.new((animSpeed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0, 1, 0)
+sliderFill.BackgroundColor3 = PINK
+sliderFill.BorderSizePixel = 0
+corner(sliderFill, 6)
+
+local sliderKnob = Instance.new("Frame", sliderTrack)
+sliderKnob.Size = UDim2.new(0, 18, 0, 18)
+sliderKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+sliderKnob.Position = UDim2.new((animSpeed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED), 0, 0.5, 0)
+sliderKnob.BackgroundColor3 = WHITE
+sliderKnob.BorderSizePixel = 0
+corner(sliderKnob, 9)
+
+-- Caja de ID manual
 local idBox = Instance.new("TextBox", body)
-idBox.Size = UDim2.new(0, 325, 0, 34)
-idBox.Position = UDim2.new(0, 15, 0, 124)
+idBox.Size = UDim2.new(1, -92, 0, 34)
+idBox.Position = UDim2.new(0, 15, 0, 146)
 idBox.BackgroundColor3 = LIGHT
 idBox.PlaceholderText = "Pegá un ID de emote acá"
 idBox.Text = ""
@@ -117,20 +179,25 @@ idBox.TextSize = 15
 idBox.TextColor3 = DARK
 idBox.ClearTextOnFocus = false
 corner(idBox, 10)
-local idPlay = button("▶", 348, 124, 57, 34)
 
+local idPlay = button("▶", 0, 146, 57, 34)
+idPlay.Position = UDim2.new(1, -72, 0, 146)
+
+-- Lista principal
 local list = Instance.new("ScrollingFrame", body)
-list.Size = UDim2.new(1, -30, 1, -180)
-list.Position = UDim2.new(0, 15, 0, 166)
+list.Size = UDim2.new(1, -30, 1, -206)
+list.Position = UDim2.new(0, 15, 0, 186)
 list.BackgroundColor3 = LIGHT
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
 list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 list.CanvasSize = UDim2.new(0,0,0,0)
 corner(list, 12)
+
 local layout = Instance.new("UIListLayout", list)
 layout.Padding = UDim.new(0, 6)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
+
 local pad = Instance.new("UIPadding", list)
 pad.PaddingTop, pad.PaddingLeft, pad.PaddingRight, pad.PaddingBottom = UDim.new(0,6), UDim.new(0,6), UDim.new(0,6), UDim.new(0,6)
 
@@ -149,7 +216,7 @@ local function header(txt)
     l.TextXAlignment = Enum.TextXAlignment.Left
 end
 
--- ====== Emotes ======
+-- ====== Helpers de personaje y animaciones ======
 local current, lastId, lastName
 local paused = false
 local looping, auto = true, false
@@ -171,7 +238,10 @@ local function getAnimator()
 end
 
 local function stopAnim()
-    if current then current:Stop() current = nil end
+    if current then
+        pcall(function() current:Stop() end)
+        current = nil
+    end
     paused = false
 end
 
@@ -179,6 +249,7 @@ local function startTrack(track, name)
     track.Priority = Enum.AnimationPriority.Action4
     track.Looped = looping
     track:Play()
+    track:AdjustSpeed(paused and 0 or animSpeed)
     current = track
     paused = false
     status.Text = "▶ " .. tostring(name)
@@ -228,6 +299,150 @@ local function play(id, name)
     end)
 end
 
+-- ====== Sistema Correr al moverse (Botones verdes) ======
+local activeRunName = nil
+local activeRunTrack = nil
+local activeRunAnimId = nil
+local runButtons = {}
+local isMovingNow = false
+
+local function stopRunTrackOnly()
+    if activeRunTrack then
+        pcall(function() activeRunTrack:Stop(0.1) end)
+        activeRunTrack = nil
+    end
+end
+
+local function refreshRunButtons()
+    for name, b in pairs(runButtons) do
+        local on = (activeRunName == name)
+        b.BackgroundColor3 = on and GREEN_DARK or GREEN
+        b.TextColor3 = WHITE
+    end
+end
+
+local function disableRunMode(quiet)
+    activeRunName = nil
+    activeRunAnimId = nil
+    isMovingNow = false
+    stopRunTrackOnly()
+    refreshRunButtons()
+    if not quiet then
+        status.Text = "Modo correr desactivado"
+    end
+end
+
+local function ensureRunTrackPlaying()
+    local animator = getAnimator()
+    if not animator or not activeRunAnimId then return end
+    if activeRunTrack and activeRunTrack.IsPlaying then
+        activeRunTrack:AdjustSpeed(animSpeed)
+        return
+    end
+    stopRunTrackOnly()
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://" .. tostring(activeRunAnimId)
+    local ok, tr = pcall(function() return animator:LoadAnimation(anim) end)
+    if ok and tr then
+        tr.Priority = Enum.AnimationPriority.Movement
+        tr.Looped = true
+        tr:Play(0.12)
+        tr:AdjustSpeed(animSpeed)
+        activeRunTrack = tr
+    end
+end
+
+local function toggleRunMode(entry)
+    local name, animId = entry[1], entry[2]
+    if activeRunName == name then
+        disableRunMode(false)
+        return
+    end
+    local animator = getAnimator()
+    if not animator then return end
+
+    activeRunName = name
+    activeRunAnimId = animId
+    stopRunTrackOnly()
+    refreshRunButtons()
+
+    local _, hum = getHum()
+    local moving = hum and hum.MoveDirection.Magnitude > 0.05
+    isMovingNow = moving
+    if moving then
+        ensureRunTrackPlaying()
+        status.Text = "🏃 " .. name .. " (moviéndote)"
+    else
+        status.Text = "🏃 " .. name .. " listo (movete para activar)"
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    if not activeRunName or not activeRunAnimId then return end
+    local _, hum = getHum()
+    if not hum or hum.Health <= 0 then
+        stopRunTrackOnly()
+        return
+    end
+    local moving = hum.MoveDirection.Magnitude > 0.05
+    if moving then
+        if not isMovingNow or not activeRunTrack then
+            isMovingNow = true
+            ensureRunTrackPlaying()
+            status.Text = "🏃 " .. activeRunName .. " (corriendo)"
+        elseif activeRunTrack then
+            activeRunTrack:AdjustSpeed(animSpeed)
+        end
+    else
+        if isMovingNow then
+            isMovingNow = false
+            stopRunTrackOnly()
+            status.Text = "🏃 " .. activeRunName .. " (quieto)"
+        end
+    end
+end)
+
+-- ====== Actualizar velocidad general ======
+local function setSpeed(newSpeed)
+    newSpeed = math.clamp(newSpeed, MIN_SPEED, MAX_SPEED)
+    animSpeed = math.floor(newSpeed * 10 + 0.5) / 10
+    local ratio = (animSpeed - MIN_SPEED) / (MAX_SPEED - MIN_SPEED)
+    sliderFill.Size = UDim2.new(ratio, 0, 1, 0)
+    sliderKnob.Position = UDim2.new(ratio, 0, 0.5, 0)
+    speedLabel.Text = string.format("Velocidad: %.1fx", animSpeed)
+
+    if current and not paused then
+        pcall(function() current:AdjustSpeed(animSpeed) end)
+    end
+    if activeRunTrack and isMovingNow then
+        pcall(function() activeRunTrack:AdjustSpeed(animSpeed) end)
+    end
+end
+
+local draggingSlider = false
+local function updateSliderFromX(xPos)
+    local absPos = sliderTrack.AbsolutePosition.X
+    local absSize = sliderTrack.AbsoluteSize.X
+    if absSize <= 0 then return end
+    local alpha = math.clamp((xPos - absPos) / absSize, 0, 1)
+    setSpeed(MIN_SPEED + alpha * (MAX_SPEED - MIN_SPEED))
+end
+
+sliderTrack.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        draggingSlider = true
+        updateSliderFromX(i.Position.X)
+    end
+end)
+
+sliderKnob.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType.Touch then
+        draggingSlider = true
+        updateSliderFromX(i.Position.X)
+    end
+end)
+
+-- ====== Secciones en lista: EMOTES / CORRER / PACKS ======
 header("EMOTES")
 for _, d in ipairs(EMOTES) do
     local b = Instance.new("TextButton", list)
@@ -240,6 +455,21 @@ for _, d in ipairs(EMOTES) do
     b.TextColor3 = WHITE
     corner(b, 10)
     b.MouseButton1Click:Connect(function() play(d[2], d[1]) end)
+end
+
+header("CORRER (solo al moverse)")
+for _, r in ipairs(RUN_ANIMS) do
+    local b = Instance.new("TextButton", list)
+    b.LayoutOrder = nextOrder()
+    b.Size = UDim2.new(1, 0, 0, 38)
+    b.BackgroundColor3 = GREEN
+    b.Text = r[1]
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 16
+    b.TextColor3 = WHITE
+    corner(b, 10)
+    runButtons[r[1]] = b
+    b.MouseButton1Click:Connect(function() toggleRunMode(r) end)
 end
 
 -- ====== Packs (casillas blancas) ======
@@ -300,13 +530,17 @@ local function setAnimateIds(map)
     }
     if not originals[char] then
         originals[char] = {}
-        for k, inst in pairs(slots) do originals[char][k] = inst.AnimationId end
+        for k, inst in pairs(slots) do
+            if inst then originals[char][k] = inst.AnimationId end
+        end
     end
     A.Disabled = true
     for _, t in ipairs(hum:GetPlayingAnimationTracks()) do t:Stop() end
     for k, inst in pairs(slots) do
-        local id = map and map[k]
-        inst.AnimationId = id and ("rbxassetid://" .. id) or originals[char][k]
+        if inst then
+            local id = map and map[k]
+            inst.AnimationId = id and ("rbxassetid://" .. id) or originals[char][k]
+        end
     end
     A.Disabled = false
     return true
@@ -365,6 +599,8 @@ end
 lp.CharacterAdded:Connect(function()
     activePack = nil
     refreshPackColors()
+    stopRunTrackOnly()
+    isMovingNow = false
 end)
 
 -- ====== Controles ======
@@ -385,7 +621,7 @@ end)
 
 backBtn.MouseButton1Click:Connect(function()
     if current and paused then
-        current:AdjustSpeed(1)
+        current:AdjustSpeed(animSpeed)
         paused = false
         status.Text = "▶ " .. tostring(lastName)
     elseif not current and lastId then
@@ -393,16 +629,23 @@ backBtn.MouseButton1Click:Connect(function()
     end
 end)
 
-stopBtn.MouseButton1Click:Connect(function() stopAnim() status.Text = "Detenida" end)
+stopBtn.MouseButton1Click:Connect(function()
+    stopAnim()
+    disableRunMode(true)
+    status.Text = "Detenida"
+end)
+
 loopBtn.MouseButton1Click:Connect(function()
     looping = not looping
     loopBtn.Text = "Loop: " .. (looping and "ON" or "OFF")
     if current then current.Looped = looping end
 end)
+
 autoBtn.MouseButton1Click:Connect(function()
     auto = not auto
     autoBtn.Text = "Auto: " .. (auto and "ON" or "OFF")
 end)
+
 idPlay.MouseButton1Click:Connect(function()
     local n = tonumber(idBox.Text)
     if n then play(n, "ID " .. n) else status.Text = "ID inválido" end
@@ -415,30 +658,124 @@ task.spawn(function()
     end
 end)
 
--- ====== Minimizar / cerrar / arrastrar ======
+-- ====== Minimizar / cerrar / arrastrar / redimensionar bordes ======
 local minimized = false
+local normalSize = UDim2.new(0, DEF_W, 0, DEF_H)
+
+local resizeGrip = Instance.new("TextButton", main)
+resizeGrip.Size = UDim2.new(0, 24, 0, 24)
+resizeGrip.Position = UDim2.new(1, -24, 1, -24)
+resizeGrip.BackgroundColor3 = DARK
+resizeGrip.Text = "↘"
+resizeGrip.Font = Enum.Font.GothamBold
+resizeGrip.TextSize = 14
+resizeGrip.TextColor3 = WHITE
+resizeGrip.ZIndex = 10
+corner(resizeGrip, 8)
+
+-- Bordes invisibles/sutiles para redimensionar desde borde derecho o inferior
+local rightEdge = Instance.new("TextButton", main)
+rightEdge.Size = UDim2.new(0, 8, 1, -28)
+rightEdge.Position = UDim2.new(1, -4, 0, 12)
+rightEdge.BackgroundTransparency = 1
+rightEdge.Text = ""
+rightEdge.AutoButtonColor = false
+rightEdge.ZIndex = 9
+
+local bottomEdge = Instance.new("TextButton", main)
+bottomEdge.Size = UDim2.new(1, -28, 0, 8)
+bottomEdge.Position = UDim2.new(0, 12, 1, -4)
+bottomEdge.BackgroundTransparency = 1
+bottomEdge.Text = ""
+bottomEdge.AutoButtonColor = false
+bottomEdge.ZIndex = 9
+
 minBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
     body.Visible = not minimized
-    main.Size = minimized and UDim2.new(0, 420, 0, 60) or UDim2.new(0, 420, 0, 580)
-    minBtn.Text = minimized and "+" or "-"
+    resizeGrip.Visible = not minimized
+    rightEdge.Visible = not minimized
+    bottomEdge.Visible = not minimized
+    if minimized then
+        normalSize = main.Size
+        main.Size = UDim2.new(0, main.Size.X.Offset, 0, 60)
+        minBtn.Text = "+"
+    else
+        main.Size = normalSize
+        minBtn.Text = "-"
+    end
 end)
+
 closeBtn.MouseButton1Click:Connect(function()
     stopAnim()
+    disableRunMode(true)
     if activePack then setAnimateIds(nil) end
     gui:Destroy()
 end)
 
-local dragging, dragStart, startPos
-main.InputBegan:Connect(function(i)
+local dragging, dragStart, startPos = false, nil, nil
+local resizingMode = nil -- "both", "right", "bottom"
+local resizeStart, startSize = nil, nil
+
+local function beginResize(mode, input)
+    if minimized then return end
+    resizingMode = mode
+    resizeStart = input.Position
+    startSize = main.Size
+end
+
+resizeGrip.InputBegan:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-        dragging, dragStart, startPos = true, i.Position, main.Position
-        i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
+        beginResize("both", i)
     end
 end)
+
+rightEdge.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType.Touch then
+        beginResize("right", i)
+    end
+end)
+
+bottomEdge.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType.Touch then
+        beginResize("bottom", i)
+    end
+end)
+
+main.InputBegan:Connect(function(i)
+    if resizingMode or draggingSlider then return end
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging, dragStart, startPos = true, i.Position, main.Position
+    end
+end)
+
 UIS.InputChanged:Connect(function(i)
-    if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-        local d = i.Position - dragStart
-        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+        if draggingSlider then
+            updateSliderFromX(i.Position.X)
+        elseif resizingMode then
+            local delta = i.Position - resizeStart
+            local newW = startSize.X.Offset
+            local newH = startSize.Y.Offset
+            if resizingMode == "both" or resizingMode == "right" then
+                newW = math.max(MIN_W, startSize.X.Offset + delta.X)
+            end
+            if resizingMode == "both" or resizingMode == "bottom" then
+                newH = math.max(MIN_H, startSize.Y.Offset + delta.Y)
+            end
+            main.Size = UDim2.new(0, newW, 0, newH)
+            normalSize = main.Size
+        elseif dragging then
+            local d = i.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end
+end)
+
+UIS.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+        resizingMode = nil
+        draggingSlider = false
     end
 end)
