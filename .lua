@@ -1,15 +1,19 @@
 --[[==========================================================
-  GUI draw  •  spray paint de imágenes
+  GUI draw v2  •  spray paint de imágenes
   ------------------------------------------------------------
-  Pega un link DIRECTO de imagen (.png/.jpg/.webp),
-  un rbxassetid://123 o un link de la librería de Roblox.
+  Acepta CUALQUIER link: directo (.png/.jpg/.webp), páginas
+  (Imgur, Pinterest, Twitter/X, Google Imágenes, Discord...),
+  links sin extensión, rbxassetid:// y links de la librería.
+  Resuelve la imagen real y reintenta vía proxy si el host
+  bloquea la descarga directa.
+
   Mira una pared y pulsa DIBUJAR.
-  El tamaño del píxel se controla con el campo "px".
 ==========================================================]]
 
 local Players = game:GetService("Players")
 local AssetService = game:GetService("AssetService")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
@@ -32,15 +36,14 @@ local function make(class, props, parentObj)
 end
 
 local main = make("Frame", {
-	Size = UDim2.fromOffset(320, 352),
-	Position = UDim2.new(0.5, -160, 0.5, -176),
+	Size = UDim2.fromOffset(330, 520),
+	Position = UDim2.new(0.5, -165, 0.5, -260),
 	BackgroundColor3 = Color3.fromRGB(22, 22, 28),
 	BorderSizePixel = 0,
 }, gui)
 make("UICorner", { CornerRadius = UDim.new(0, 10) }, main)
 make("UIStroke", { Color = Color3.fromRGB(62, 62, 78), Thickness = 1 }, main)
 
--- Barra de título (arrastrable)
 local bar = make("Frame", {
 	Size = UDim2.new(1, 0, 0, 36),
 	BackgroundColor3 = Color3.fromRGB(34, 34, 44),
@@ -89,28 +92,28 @@ end)
 
 local function label(text, y)
 	return make("TextLabel", {
-		Size = UDim2.new(1, -28, 0, 16),
+		Size = UDim2.new(1, -28, 0, 14),
 		Position = UDim2.fromOffset(14, y),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Color3.fromRGB(150, 150, 168),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = text,
 	}, main)
 end
 
-label("LINK DE LA IMAGEN", 46)
+label("LINK DE LA IMAGEN (cualquiera)", 44)
 
 local urlBox = make("TextBox", {
-	Size = UDim2.new(1, -28, 0, 32),
-	Position = UDim2.fromOffset(14, 64),
+	Size = UDim2.new(1, -28, 0, 30),
+	Position = UDim2.fromOffset(14, 60),
 	BackgroundColor3 = Color3.fromRGB(30, 30, 40),
 	BorderSizePixel = 0,
 	Font = Enum.Font.Code,
-	TextSize = 13,
+	TextSize = 12,
 	TextColor3 = Color3.fromRGB(235, 235, 245),
-	PlaceholderText = "https://... .png  /  rbxassetid://123",
+	PlaceholderText = "https://imgur.com/...  /  pinterest  /  rbxassetid://123",
 	PlaceholderColor3 = Color3.fromRGB(100, 100, 118),
 	Text = "",
 	ClearTextOnFocus = false,
@@ -121,71 +124,95 @@ urlBox:GetPropertyChangedSignal("Text"):Connect(function()
 	urlBox.Text = urlBox.Text:gsub("\n", "")
 end)
 
-label("ANCHO (píxeles)", 104)
-label("TAMAÑO PÍXEL (studs)", 104)
+local loadBtn = make("TextButton", {
+	Size = UDim2.new(1, -28, 0, 26),
+	Position = UDim2.fromOffset(14, 94),
+	BackgroundColor3 = Color3.fromRGB(44, 44, 58),
+	BorderSizePixel = 0,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = Color3.fromRGB(225, 225, 240),
+	Text = "CARGAR Y VER",
+}, main)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, loadBtn)
+
+local previewFrame = make("Frame", {
+	Size = UDim2.new(1, -28, 0, 118),
+	Position = UDim2.fromOffset(14, 124),
+	BackgroundColor3 = Color3.fromRGB(16, 16, 21),
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+}, main)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, previewFrame)
+
+local preview = make("ImageLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	ScaleType = Enum.ScaleType.Fit,
+	Image = "",
+}, previewFrame)
+
+label("ANCHO (píxeles)", 248)
+label("TAMAÑO PÍXEL (studs)", 248)
 
 local widthBox = make("TextBox", {
-	Size = UDim2.new(0.5, -20, 0, 28),
-	Position = UDim2.fromOffset(14, 120),
+	Size = UDim2.new(0.5, -20, 0, 26),
+	Position = UDim2.fromOffset(14, 262),
 	BackgroundColor3 = Color3.fromRGB(30, 30, 40),
 	BorderSizePixel = 0,
 	Font = Enum.Font.Code,
-	TextSize = 13,
+	TextSize = 12,
 	TextColor3 = Color3.fromRGB(235, 235, 245),
-	Text = "64",
+	Text = "80",
 }, main)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, widthBox)
 
 local pixelBox = make("TextBox", {
-	Size = UDim2.new(0.5, -20, 0, 28),
-	Position = UDim2.new(0.5, 6, 0, 120),
+	Size = UDim2.new(0.5, -20, 0, 26),
+	Position = UDim2.new(0.5, 6, 0, 262),
 	BackgroundColor3 = Color3.fromRGB(30, 30, 40),
 	BorderSizePixel = 0,
 	Font = Enum.Font.Code,
-	TextSize = 13,
+	TextSize = 12,
 	TextColor3 = Color3.fromRGB(235, 235, 245),
-	Text = "0.35",
+	Text = "0.28",
 }, main)
 make("UICorner", { CornerRadius = UDim.new(0, 6) }, pixelBox)
 
--- Toggles
-local stick = true
-local decalMode = false
-
-local function toggle(text, y, onClick)
+local function toggle(text, y, on, onClick)
 	local btn = make("TextButton", {
-		Size = UDim2.new(1, -28, 0, 28),
+		Size = UDim2.new(1, -28, 0, 24),
 		Position = UDim2.fromOffset(14, y),
 		BackgroundColor3 = Color3.fromRGB(30, 30, 40),
 		BorderSizePixel = 0,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
-		TextColor3 = Color3.fromRGB(200, 200, 215),
+		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = text,
+		Text = text .. (on and "  SÍ" or "  NO"),
+		TextColor3 = on and Color3.fromRGB(120, 220, 150) or Color3.fromRGB(200, 200, 215),
 	}, main)
 	make("UICorner", { CornerRadius = UDim.new(0, 6) }, btn)
-	btn.MouseButton1Click:Connect(onClick)
+
+	local state = on
+	btn.MouseButton1Click:Connect(function()
+		state = not state
+		btn.Text = text .. (state and "  SÍ" or "  NO")
+		btn.TextColor3 = state and Color3.fromRGB(120, 220, 150) or Color3.fromRGB(200, 200, 215)
+		onClick(state)
+	end)
 	return btn
 end
 
-local stickBtn = toggle("  Pegar a la superficie mirada:  SÍ", 156, function()
-	stick = not stick
-	stickBtn.Text = "  Pegar a la superficie mirada:  " .. (stick and "SÍ" or "NO")
-	stickBtn.TextColor3 = stick and Color3.fromRGB(120, 220, 150) or Color3.fromRGB(200, 200, 215)
-end)
-stickBtn.TextColor3 = Color3.fromRGB(120, 220, 150)
+local stick, enhance, neon, decalMode = true, true, true, false
 
-local decalBtn = toggle("  Modo decal (1 sola parte):  NO", 188, function()
-	decalMode = not decalMode
-	decalBtn.Text = "  Modo decal (1 sola parte):  " .. (decalMode and "SÍ" or "NO")
-	decalBtn.TextColor3 = decalMode and Color3.fromRGB(120, 220, 150) or Color3.fromRGB(200, 200, 215)
-end)
+toggle("  Resaltar (contraste + borde + marco)", 292, true, function(v) enhance = v end)
+toggle("  Brillo neón en zonas claras", 318, true, function(v) neon = v end)
+toggle("  Pegar a la superficie mirada", 344, true, function(v) stick = v end)
+toggle("  Modo decal (1 sola parte)", 370, false, function(v) decalMode = v end)
 
--- Botones principales
 local drawBtn = make("TextButton", {
-	Size = UDim2.new(0.6, -20, 0, 34),
-	Position = UDim2.fromOffset(14, 224),
+	Size = UDim2.new(0.6, -20, 0, 32),
+	Position = UDim2.fromOffset(14, 400),
 	BackgroundColor3 = Color3.fromRGB(70, 130, 255),
 	BorderSizePixel = 0,
 	Font = Enum.Font.GothamBold,
@@ -196,20 +223,20 @@ local drawBtn = make("TextButton", {
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, drawBtn)
 
 local clearBtn = make("TextButton", {
-	Size = UDim2.new(0.4, -20, 0, 34),
-	Position = UDim2.new(0.6, 6, 0, 224),
+	Size = UDim2.new(0.4, -20, 0, 32),
+	Position = UDim2.new(0.6, 6, 0, 400),
 	BackgroundColor3 = Color3.fromRGB(52, 52, 66),
 	BorderSizePixel = 0,
 	Font = Enum.Font.GothamBold,
-	TextSize = 13,
+	TextSize = 12,
 	TextColor3 = Color3.fromRGB(230, 230, 240),
 	Text = "BORRAR",
 }, main)
 make("UICorner", { CornerRadius = UDim.new(0, 8) }, clearBtn)
 
 local status = make("TextLabel", {
-	Size = UDim2.new(1, -28, 0, 40),
-	Position = UDim2.fromOffset(14, 266),
+	Size = UDim2.new(1, -28, 0, 60),
+	Position = UDim2.fromOffset(14, 440),
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Gotham,
 	TextSize = 11,
@@ -217,7 +244,7 @@ local status = make("TextLabel", {
 	TextColor3 = Color3.fromRGB(140, 140, 158),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Top,
-	Text = "Listo. Pega un link y apunta a una pared.",
+	Text = "Pega cualquier link, pulsa CARGAR para verlo y luego DIBUJAR mirando una pared.",
 }, main)
 
 local function setStatus(text, color)
@@ -228,34 +255,209 @@ end
 close.MouseButton1Click:Connect(function() gui:Destroy() end)
 
 --------------------------------------------------------------------------------
+-- RESOLUCIÓN DE LINKS
+--------------------------------------------------------------------------------
+
+local EXT = { png = true, jpg = true, jpeg = true, webp = true, gif = true, bmp = true }
+local IMG_HOSTS = {
+	"i.imgur.com", "i.gyazo.com", "cdn.discordapp.com", "media.discordapp.net",
+	"pbs.twimg.com", "i.pinimg.com", "media.tenor.com", "c.tenor.com",
+	"images.unsplash.com", "raw.githubusercontent.com", "i.redd.it",
+	"preview.redd.it", "i.ibb.co", "files.catbox.moe", "pixabay.com",
+	"images.pexels.com", "scontent", "lookaside", "gstatic.com",
+}
+
+local reqFn = (typeof(request) == "function" and request)
+	or (syn and syn.request)
+	or (http and http.request)
+	or (fluxus and fluxus.request)
+
+local function httpGet(url)
+	if reqFn then
+		local ok, res = pcall(reqFn, { Url = url, Method = "GET" })
+		if ok and type(res) == "table" and res.Body then
+			local h = res.Headers or {}
+			return res.Body, (h["content-type"] or h["Content-Type"] or "")
+		end
+	elseif HttpService.HttpEnabled then
+		local ok, res = pcall(function()
+			return HttpService:RequestAsync({ Url = url, Method = "GET" })
+		end)
+		if ok and res and res.Success then
+			local h = res.Headers or {}
+			return res.Body, (h["content-type"] or h["Content-Type"] or "")
+		end
+	end
+	return nil, nil
+end
+
+local function decodePct(s)
+	return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
+local function encodeUrl(u)
+	return (u:gsub("[^%w%-%._~:/]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+
+local PROXIES = {
+	function(u) return "https://wsrv.nl/?url=" .. encodeUrl(u) .. "&output=png" end,
+	function(u) return "https://images.weserv.nl/?url=" .. encodeUrl(u) end,
+	function(u) return "https://api.allorigins.win/raw?url=" .. encodeUrl(u) end,
+}
+
+local function extractImages(html)
+	local found = {}
+	local function add(u)
+		if not u or #u < 8 then return end
+		u = decodePct(u:gsub("&amp;", "&"):gsub("\\/", "/"):gsub("\\u002F", "/"))
+		if u:sub(1, 2) == "//" then u = "https:" .. u end
+		if u:match("^https?://") then table.insert(found, u) end
+	end
+	add(html:match('property="og:image" content="([^"]+)"'))
+	add(html:match('content="([^"]+)" property="og:image"'))
+	add(html:match('property="og:image:secure_url" content="([^"]+)"'))
+	add(html:match('name="twitter:image" content="([^"]+)"'))
+	add(html:match('"contentUrl":"(.-)"'))
+	add(html:match("[%?&]imgurl=([^&\"']+)"))
+	add(html:match("[%?&]mediaurl=([^&\"']+)"))
+	for src in html:gmatch('<img[^>]-src="(https?://[^"]-)"') do
+		local low = src:lower()
+		if low:match("%.png") or low:match("%.jpe?g") or low:match("%.webp") then add(src) end
+		if #found >= 6 then break end
+	end
+	return found
+end
+
+local function resolve(raw)
+	local list, seen = {}, {}
+	local function push(x)
+		if x and not seen[x] and #list < 14 then
+			seen[x] = true
+			table.insert(list, x)
+		end
+	end
+
+	local u = raw:gsub("%s+", "")
+	if u == "" then return list end
+
+	local id = u:match("rbxassetid://(%d+)")
+		or u:match("roblox%.com/library/(%d+)")
+		or u:match("roblox%.com/catalog/(%d+)")
+		or u:match("[%?&]id=(%d+)")
+		or u:match("^%d+$")
+	if id then return { "rbxassetid://" .. id } end
+
+	if not u:match("^https?://") then u = "https://" .. u end
+
+	local ext = u:match("%.(%a+)[%?#]*$")
+	local direct = ext and EXT[ext:lower()]
+	for _, h in ipairs(IMG_HOSTS) do
+		if u:find(h, 1, true) then direct = true break end
+	end
+	if direct then push(u) end
+
+	local imgur = u:match("^https?://(?:www%.)?imgur%.com/([%w]+)")
+	if imgur and #imgur > 2 then push("https://i.imgur.com/" .. imgur .. ".png") end
+
+	local gyazo = u:match("gyazo%.com/(%w+)")
+	if gyazo then push("https://i.gyazo.com/" .. gyazo .. ".png") end
+
+	if not direct then
+		setStatus("Abriendo la página para sacar la imagen...")
+		local body, ctype = httpGet(u)
+		if body then
+			if ctype and ctype:lower():find("image") then
+				push(u)
+			else
+				for _, c in ipairs(extractImages(body)) do push(c) end
+			end
+		end
+		push(u)
+		push(u .. ".png")
+		push(u .. ".jpg")
+	end
+
+	local base = {}
+	for i = 1, math.min(#list, 5) do base[i] = list[i] end
+	for _, b in ipairs(base) do
+		if not b:match("^rbxassetid") then
+			for _, p in ipairs(PROXIES) do push(p(b)) end
+		end
+	end
+
+	return list
+end
+
+--------------------------------------------------------------------------------
+-- ESTADO
+--------------------------------------------------------------------------------
 
 local model
 local busy = false
+local currentUrl
 
-local function normalizeUrl(raw)
-	local url = raw:gsub("%s+", "")
-	if url == "" then return nil end
-	local id = url:match("rbxassetid://(%d+)")
-		or url:match("roblox%.com/library/(%d+)")
-		or url:match("[?&]id=(%d+)")
-		or url:match("^%d+$")
-	if id then return "rbxassetid://" .. id end
-	return url
+local function toContent(u)
+	if Content and Content.fromUri then
+		return Content.fromUri(u)
+	end
+	return u
 end
 
-local function sameColor(a, b)
-	return math.abs(a.R - b.R) < 0.05
-		and math.abs(a.G - b.G) < 0.05
-		and math.abs(a.B - b.B) < 0.05
+local function loadImage(raw)
+	local cands = resolve(raw)
+	if #cands == 0 then return nil end
+	for i, cand in ipairs(cands) do
+		setStatus("Probando fuente " .. i .. "/" .. #cands .. "...")
+		local ok, ed = pcall(function()
+			return AssetService:CreateEditableImageAsync(toContent(cand))
+		end)
+		if ok and ed then
+			return ed, cand
+		end
+		task.wait(0.1)
+	end
+	return nil
 end
 
-local function makePart(color, size, cf)
+local function doPreview()
+	if busy then return end
+	local raw = urlBox.Text
+	if raw:gsub("%s+", "") == "" then
+		setStatus("Pega un link primero.", Color3.fromRGB(255, 150, 120))
+		return
+	end
+	busy = true
+	setStatus("Cargando...")
+	local ed, used = loadImage(raw)
+	busy = false
+	if not ed then
+		currentUrl = nil
+		preview.Image = ""
+		setStatus("No se pudo obtener la imagen. Probá abrirla en el navegador y copiar el link directo.", Color3.fromRGB(255, 150, 120))
+		return
+	end
+	currentUrl = used
+	preview.Image = used
+	local s = ed.Size
+	setStatus("Vista previa lista (" .. s.X .. "x" .. s.Y .. "). Ajustá y pulsá DIBUJAR.")
+end
+
+local function clear()
+	if model then model:Destroy() model = nil end
+	setStatus("Lienzo borrado.")
+end
+
+--------------------------------------------------------------------------------
+-- DIBUJO
+--------------------------------------------------------------------------------
+
+local function makePart(color, size, cf, material)
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
 	p.CastShadow = false
-	p.Material = Enum.Material.SmoothPlastic
+	p.Material = material or Enum.Material.SmoothPlastic
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Color = color
@@ -265,69 +467,78 @@ local function makePart(color, size, cf)
 	return p
 end
 
-local function clear()
-	if model then model:Destroy() model = nil end
-	setStatus("Lienzo borrado.")
-end
-
 local function draw()
 	if busy then return end
-
-	local url = normalizeUrl(urlBox.Text)
-	if not url then setStatus("Pega un link primero.", Color3.fromRGB(255, 150, 120)) return end
-
-	busy = true
-	drawBtn.Text = "..."
-	setStatus("Descargando imagen...")
-
-	local ok, editable = pcall(function()
-		local content = (Content and Content.fromUri) and Content.fromUri(url) or url
-		return AssetService:CreateEditableImageAsync(content)
-	end)
-
-	if not ok or not editable then
-		busy = false
-		drawBtn.Text = "DIBUJAR"
-		setStatus("No se pudo cargar. Usa un link directo a .png/.jpg o un asset público.", Color3.fromRGB(255, 150, 120))
+	if urlBox.Text:gsub("%s+", "") == "" then
+		setStatus("Pega un link primero.", Color3.fromRGB(255, 150, 120))
 		return
 	end
 
-	local src = editable.Size
-	local w = math.clamp(math.floor(tonumber(widthBox.Text) or 64), 8, 256)
-	local px = math.clamp(tonumber(pixelBox.Text) or 0.35, 0.05, 4)
+	busy = true
+	drawBtn.Text = "..."
+
+	local url = currentUrl
+	local ed
+	if url then
+		local ok, res = pcall(function()
+			return AssetService:CreateEditableImageAsync(toContent(url))
+		end)
+		if ok then ed = res end
+	end
+	if not ed then
+		setStatus("Cargando imagen...")
+		ed, url = loadImage(urlBox.Text)
+		currentUrl = url
+		preview.Image = url or ""
+	end
+
+	if not ed then
+		busy = false
+		drawBtn.Text = "DIBUJAR"
+		setStatus("No se pudo obtener la imagen.", Color3.fromRGB(255, 150, 120))
+		return
+	end
+
+	local src = ed.Size
+	local w = math.clamp(math.floor(tonumber(widthBox.Text) or 80), 8, 320)
+	local px = math.clamp(tonumber(pixelBox.Text) or 0.28, 0.04, 5)
 	local h = math.max(1, math.floor(w * src.Y / src.X + 0.5))
 
-	if h > 400 then
-		w = math.max(4, math.floor(w * 400 / h))
-		h = 400
+	if h > 420 then
+		w = math.max(4, math.floor(w * 420 / h))
+		h = 420
 	end
-	if w * px > 150 then px = 150 / w end
+	if w * px > 170 then px = 170 / w end
+	while w * h > 60000 do
+		w = math.floor(w * 0.85)
+		h = math.max(1, math.floor(h * 0.85))
+	end
 
 	local okPix, pixels = pcall(function()
-		return editable:ReadPixels(Vector2.zero, src)
+		return ed:ReadPixels(Vector2.zero, src)
 	end)
 	if not okPix or not pixels then
 		busy = false
 		drawBtn.Text = "DIBUJAR"
-		setStatus("No se pudieron leer los píxeles de esa imagen.", Color3.fromRGB(255, 150, 120))
+		setStatus("No se pudieron leer los píxeles.", Color3.fromRGB(255, 150, 120))
 		return
 	end
 
-	-- Punto y orientación del lienzo
+	-- Lienzo: pared mirada o aire delante de la cámara
 	local origin, look
 	local mouse = player:GetMouse()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { player.Character, model }
 
-	local result
+	local hit
 	if stick then
-		result = Workspace:Raycast(mouse.UnitRay.Origin, mouse.UnitRay.Direction * 700, params)
+		hit = Workspace:Raycast(mouse.UnitRay.Origin, mouse.UnitRay.Direction * 700, params)
 	end
 
-	if result then
-		look = result.Normal
-		origin = result.Position + look * (px * 0.6 + 0.03)
+	if hit then
+		look = hit.Normal
+		origin = hit.Position + look * (px * 0.6 + 0.04)
 	else
 		look = camera.CFrame.LookVector
 		origin = camera.CFrame.Position + look * 14
@@ -339,7 +550,6 @@ local function draw()
 	model = Instance.new("Model")
 	model.Name = "SprayPaint"
 
-	-- Modo decal: una sola parte con la imagen
 	if decalMode then
 		local p = makePart(Color3.new(1, 1, 1), Vector3.new(w * px, h * px, 0.06), plane)
 		local d = Instance.new("Decal")
@@ -355,10 +565,93 @@ local function draw()
 
 	model.Parent = Workspace
 
+	-- Marco de fondo para que resalte sobre cualquier pared
+	if enhance then
+		makePart(
+			Color3.fromRGB(18, 18, 22),
+			Vector3.new(w * px + 0.55, h * px + 0.55, 0.05),
+			plane * CFrame.new(0, 0, 0.055)
+		)
+	end
+
+	-- Muestreo con promedio de área
+	local sx, sy = src.X / w, src.Y / h
+	local bx, by = math.max(1, sx), math.max(1, sy)
+	local stepX = math.max(1, math.floor(bx / 4))
+	local stepY = math.max(1, math.floor(by / 4))
+
+	local cols, alphas = {}, {}
+	local maxX, maxY = src.X - 1, src.Y - 1
+
+	for y = 0, h - 1 do
+		local y0 = math.floor(y * sy)
+		for x = 0, w - 1 do
+			local x0 = math.floor(x * sx)
+			local rs, gs, bs, as, n = 0, 0, 0, 0, 0
+			for yy = y0, math.min(math.floor(y0 + by) - 1, maxY), stepY do
+				for xx = x0, math.min(math.floor(x0 + bx) - 1, maxX), stepX do
+					local i = (yy * src.X + xx) * 4
+					local a = buffer.readu8(pixels, i + 3)
+					if a > 0 then
+						rs += buffer.readu8(pixels, i) * a
+						gs += buffer.readu8(pixels, i + 1) * a
+						bs += buffer.readu8(pixels, i + 2) * a
+						as += a
+						n += 1
+					end
+				end
+			end
+			local idx = y * w + x + 1
+			if as > 0 then
+				cols[idx] = Color3.new(rs / as / 255, gs / as / 255, bs / as / 255)
+				alphas[idx] = math.clamp(as / n, 0, 255)
+			else
+				alphas[idx] = 0
+			end
+		end
+		if y % 12 == 0 then
+			setStatus("Muestreando... " .. math.floor(y / h * 100) .. "%")
+			task.wait()
+		end
+	end
+
+	-- Realce: contraste, saturación y borde oscuro
+	if enhance then
+		for idx, c in pairs(cols) do
+			local hue, sat, val = Color3.toHSV(c)
+			sat = math.min(1, sat * 1.45)
+			val = math.clamp((val - 0.5) * 1.22 + 0.5, 0, 1)
+			cols[idx] = Color3.fromHSV(hue, sat, val)
+		end
+		local edge = {}
+		for y = 0, h - 1 do
+			for x = 0, w - 1 do
+				local idx = y * w + x + 1
+				if alphas[idx] and alphas[idx] > 40 then
+					local l = x > 0 and alphas[idx - 1] or 0
+					local r = x < w - 1 and alphas[idx + 1] or 0
+					local u2 = y > 0 and alphas[idx - w] or 0
+					local d = y < h - 1 and alphas[idx + w] or 0
+					if (l or 0) < 40 or (r or 0) < 40 or (u2 or 0) < 40 or (d or 0) < 40 then
+						edge[idx] = true
+					end
+				end
+			end
+		end
+		for idx in pairs(edge) do
+			cols[idx] = cols[idx]:Lerp(Color3.new(0.05, 0.05, 0.06), 0.55)
+		end
+	end
+
+	-- Pintado por tramos horizontales
+	local function sameColor(a, b)
+		return math.abs(a.R - b.R) < 0.04
+			and math.abs(a.G - b.G) < 0.04
+			and math.abs(a.B - b.B) < 0.04
+	end
+
 	local parts = 0
-	local maxParts = 7000
-	local sx = src.X / w
-	local sy = src.Y / h
+	local maxParts = 9000
 
 	for y = 0, h - 1 do
 		local runStart, runColor, runLen = 0, nil, 0
@@ -367,52 +660,50 @@ local function draw()
 			if runColor and runLen > 0 then
 				local ox = (runStart + runLen / 2 - w / 2) * px
 				local oy = (h / 2 - y - 0.5) * px
-				makePart(runColor, Vector3.new(runLen * px, px, 0.06), plane * CFrame.new(ox, oy, 0))
+				local _, s, v = Color3.toHSV(runColor)
+				local mat = (neon and v > 0.88 and s > 0.12) and Enum.Material.Neon or nil
+				makePart(runColor, Vector3.new(runLen * px, px, 0.06), plane * CFrame.new(ox, oy, 0), mat)
 				parts += 1
 			end
 		end
 
 		for x = 0, w - 1 do
-			local sxPos = math.floor((x + 0.5) * sx)
-			local syPos = math.floor((y + 0.5) * sy)
-			local i = (syPos * src.X + sxPos) * 4
-
-			local r = buffer.readu8(pixels, i) / 255
-			local g = buffer.readu8(pixels, i + 1) / 255
-			local b = buffer.readu8(pixels, i + 2) / 255
-			local a = buffer.readu8(pixels, i + 3)
-
-			if a < 40 then
+			local idx = y * w + x + 1
+			local col = cols[idx]
+			if not col or (alphas[idx] or 0) < 40 then
 				flush()
 				runColor, runLen = nil, 0
 				runStart = x + 1
+			elseif runColor and sameColor(col, runColor) then
+				runLen += 1
 			else
-				local col = Color3.new(r, g, b)
-				if runColor and sameColor(col, runColor) then
-					runLen += 1
-				else
-					flush()
-					runStart, runColor, runLen = x, col, 1
-				end
+				flush()
+				runStart, runColor, runLen = x, col, 1
 			end
 		end
 		flush()
 
 		if parts > maxParts then
-			setStatus("Límite de partes alcanzado. Baja el ancho o sube el px.", Color3.fromRGB(255, 190, 120))
+			setStatus("Tope de partes. Bajá el ancho o subí el px.", Color3.fromRGB(255, 190, 120))
 			break
 		end
 
 		if y % 3 == 0 then
-			setStatus("Dibujando... " .. math.floor(y / h * 100) .. "%")
+			setStatus("Pintando... " .. math.floor(y / h * 100) .. "%  (" .. parts .. " partes)")
 			task.wait()
 		end
 	end
 
 	busy = false
 	drawBtn.Text = "DIBUJAR"
-	setStatus("Listo: " .. parts .. " partes (" .. w .. "x" .. h .. ").")
+	setStatus("Listo: " .. parts .. " partes, " .. w .. "x" .. h .. " px.")
 end
 
+loadBtn.MouseButton1Click:Connect(doPreview)
+urlBox.FocusLost:Connect(function()
+	if urlBox.Text:gsub("%s+", "") ~= "" and not busy then
+		task.spawn(doPreview)
+	end
+end)
 drawBtn.MouseButton1Click:Connect(draw)
 clearBtn.MouseButton1Click:Connect(clear)
