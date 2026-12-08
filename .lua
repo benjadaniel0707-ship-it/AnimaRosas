@@ -1,283 +1,152 @@
--- POWERS NATURAL FISICS
+-- Menú Flotante Compacto (5 Botones) para Móvil (Ejecutor)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
 
-local player = Players.LocalPlayer
+local LocalPlayer = Players.LocalPlayer
 
--- Quitar GUI anterior si existe
-local guiParent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
-local old = guiParent:FindFirstChild("PowersNaturalFisics")
-if old then old:Destroy() end
-
--- Intentar ampliar el radio de simulación (para controlar más bloques)
+-- Limpiar interfaz previa si ya existe
 pcall(function()
-	if sethiddenproperty then
-		sethiddenproperty(player, "SimulationRadius", math.huge)
-		sethiddenproperty(player, "MaxSimulationRadius", math.huge)
-	end
+    if CoreGui:FindFirstChild("MenuCelu5Btn") then
+        CoreGui.MenuCelu5Btn:Destroy()
+    elseif LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("MenuCelu5Btn") then
+        LocalPlayer.PlayerGui.MenuCelu5Btn:Destroy()
+    end
 end)
 
-----------------------------------------------------------------
--- ESTADO
-----------------------------------------------------------------
-local active = false
-local power = 50 -- 0 a 100
-local controlled = {} -- [part] = {att = Attachment, ao = AlignPosition, offset, speed, angle}
-local connection
-
-----------------------------------------------------------------
--- GUI
-----------------------------------------------------------------
-local gui = Instance.new("ScreenGui")
-gui.Name = "PowersNaturalFisics"
-gui.ResetOnSpawn = false
-gui.Parent = guiParent
-
-local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 280, 0, 190)
-frame.Position = UDim2.new(0.5, -140, 0.4, 0)
-frame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Draggable = true
-frame.Parent = gui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
-
-local stroke = Instance.new("UIStroke", frame)
-stroke.Color = Color3.fromRGB(0, 200, 255)
-stroke.Thickness = 2
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -40, 0, 36)
-title.Position = UDim2.new(0, 10, 0, 4)
-title.BackgroundTransparency = 1
-title.Text = "POWERS NATURAL FISICS"
-title.TextColor3 = Color3.fromRGB(0, 220, 255)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 17
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = frame
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 28, 0, 28)
-closeBtn.Position = UDim2.new(1, -34, 0, 8)
-closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-closeBtn.Text = "X"
-closeBtn.TextColor3 = Color3.new(1, 1, 1)
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
-closeBtn.Parent = frame
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
-
-local attractBtn = Instance.new("TextButton")
-attractBtn.Size = UDim2.new(1, -30, 0, 46)
-attractBtn.Position = UDim2.new(0, 15, 0, 48)
-attractBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 220)
-attractBtn.Text = "Atraer bloques"
-attractBtn.TextColor3 = Color3.new(1, 1, 1)
-attractBtn.Font = Enum.Font.GothamBold
-attractBtn.TextSize = 18
-attractBtn.Parent = frame
-Instance.new("UICorner", attractBtn).CornerRadius = UDim.new(0, 10)
-
-local powerLabel = Instance.new("TextLabel")
-powerLabel.Size = UDim2.new(1, -30, 0, 24)
-powerLabel.Position = UDim2.new(0, 15, 0, 108)
-powerLabel.BackgroundTransparency = 1
-powerLabel.Text = "Potencia: 50%"
-powerLabel.TextColor3 = Color3.new(1, 1, 1)
-powerLabel.Font = Enum.Font.GothamBold
-powerLabel.TextSize = 15
-powerLabel.TextXAlignment = Enum.TextXAlignment.Left
-powerLabel.Parent = frame
-
-local bar = Instance.new("Frame")
-bar.Size = UDim2.new(1, -30, 0, 14)
-bar.Position = UDim2.new(0, 15, 0, 140)
-bar.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
-bar.BorderSizePixel = 0
-bar.Parent = frame
-Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-
-local fill = Instance.new("Frame")
-fill.Size = UDim2.new(0.5, 0, 1, 0)
-fill.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
-fill.BorderSizePixel = 0
-fill.Parent = bar
-Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-
-local knob = Instance.new("Frame")
-knob.Size = UDim2.new(0, 22, 0, 22)
-knob.AnchorPoint = Vector2.new(0.5, 0.5)
-knob.Position = UDim2.new(0.5, 0, 0.5, 0)
-knob.BackgroundColor3 = Color3.new(1, 1, 1)
-knob.BorderSizePixel = 0
-knob.Parent = bar
-Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
-local hint = Instance.new("TextLabel")
-hint.Size = UDim2.new(1, -30, 0, 16)
-hint.Position = UDim2.new(0, 15, 0, 164)
-hint.BackgroundTransparency = 1
-hint.Text = "Arrastra la barra para subir o bajar"
-hint.TextColor3 = Color3.fromRGB(150, 150, 170)
-hint.Font = Enum.Font.Gotham
-hint.TextSize = 11
-hint.Parent = frame
-
-----------------------------------------------------------------
--- LÓGICA DE BLOQUES
-----------------------------------------------------------------
-local function getRoot()
-	local char = player.Character
-	return char and char:FindFirstChild("HumanoidRootPart")
+-- Crear ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MenuCelu5Btn"
+ScreenGui.ResetOnSpawn = false
+pcall(function() ScreenGui.Parent = CoreGui end)
+if not ScreenGui.Parent then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local function isValidPart(part)
-	if not part:IsA("BasePart") then return false end
-	if part.Anchored then return false end
-	if part.Name == "HumanoidRootPart" then return false end
-	if player.Character and part:IsDescendantOf(player.Character) then return false end
-	-- ignorar partes de otros jugadores
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr.Character and part:IsDescendantOf(plr.Character) then return false end
-	end
-	if part.Size.Magnitude > 60 then return false end
-	return true
-end
+-- Marco principal arrastrable y táctil
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 175, 0, 235)
+MainFrame.Position = UDim2.new(0.05, 0, 0.25, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
 
-local function releasePart(part, data)
-	pcall(function()
-		if data.ao then data.ao:Destroy() end
-		if data.att then data.att:Destroy() end
-		if data.att0 then data.att0:Destroy() end
-		part.CanCollide = data.cc
-	end)
-end
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
 
-local function capturePart(part, index, total)
-	if controlled[part] then return end
-	local data = {}
-	data.cc = part.CanCollide
-	part.CanCollide = false
+-- Barra de título (para arrastrar en pantalla táctil)
+local TitleBar = Instance.new("TextLabel")
+TitleBar.Name = "TitleBar"
+TitleBar.Size = UDim2.new(1, 0, 0, 30)
+TitleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+TitleBar.Text = "  Menú Rápido & Emotes"
+TitleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleBar.TextSize = 13
+TitleBar.Font = Enum.Font.GothamBold
+TitleBar.TextXAlignment = Enum.TextXAlignment.Left
+TitleBar.Parent = MainFrame
 
-	local att = Instance.new("Attachment")
-	att.Parent = part
-	local ao = Instance.new("AlignPosition")
-	ao.Attachment0 = att
-	ao.Mode = Enum.PositionAlignmentMode.OneAttachment
-	ao.ApplyAtCenterOfMass = true
-	ao.RigidityEnabled = false
-	ao.MaxForce = math.huge
-	ao.MaxVelocity = math.huge
-	ao.Responsiveness = 200
-	ao.Parent = part
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 10)
+TitleCorner.Parent = TitleBar
 
-	data.att = att
-	data.ao = ao
-	data.angle = math.random() * math.pi * 2
-	data.radius = math.random(40, 100) / 10 -- 4 a 10 studs
-	data.height = math.random(-30, 50) / 10
-	data.speed = math.random(8, 16) / 10
-	controlled[part] = data
-end
+-- Botón minimizar/expandir
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 26, 0, 26)
+MinBtn.Position = UDim2.new(1, -28, 0, 2)
+MinBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 70)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.Parent = TitleBar
 
-local function startAura()
-	active = true
-	attractBtn.Text = "Soltar bloques"
-	attractBtn.BackgroundColor3 = Color3.fromRGB(200, 70, 70)
+local MinCorner = Instance.new("UICorner")
+MinCorner.CornerRadius = UDim.new(0, 6)
+MinCorner.Parent = MinBtn
 
-	local count = 0
-	for _, obj in ipairs(Workspace:GetDescendants()) do
-		if isValidPart(obj) then
-			count += 1
-			capturePart(obj, count, 0)
-		end
-	end
+-- Contenedor de botones
+local Container = Instance.new("Frame")
+Container.Size = UDim2.new(1, -12, 1, -38)
+Container.Position = UDim2.new(0, 6, 0, 34)
+Container.BackgroundTransparency = 1
+Container.Parent = MainFrame
 
-	connection = RunService.Heartbeat:Connect(function(dt)
-		local root = getRoot()
-		if not root then return end
-		local p = power / 100
-		for part, data in pairs(controlled) do
-			if part.Parent then
-				-- la potencia controla velocidad de giro, fuerza y radio
-				data.angle += dt * data.speed * (1 + p * 6)
-				local radius = data.radius * (0.6 + p * 0.8)
-				local pos = root.Position + Vector3.new(
-					math.cos(data.angle) * radius,
-					data.height + math.sin(data.angle * 2) * 0.8,
-					math.sin(data.angle) * radius
-				)
-				data.ao.Position = pos
-				data.ao.MaxVelocity = 20 + p * 180
-				data.ao.Responsiveness = 20 + p * 180
-				part.AssemblyAngularVelocity = Vector3.new(0, 5 + p * 25, 0)
-			else
-				controlled[part] = nil
-			end
-		end
-	end)
-end
+local UIList = Instance.new("UIListLayout")
+UIList.Padding = UDim.new(0, 6)
+UIList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+UIList.Parent = Container
 
-local function stopAura()
-	active = false
-	attractBtn.Text = "Atraer bloques"
-	attractBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 220)
-	if connection then connection:Disconnect() connection = nil end
-	for part, data in pairs(controlled) do
-		releasePart(part, data)
-	end
-	controlled = {}
-end
-
-attractBtn.MouseButton1Click:Connect(function()
-	if active then stopAura() else startAura() end
+-- Lógica de arrastre táctil para celular
+local dragging, dragInput, dragStart, startPos
+TitleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
 end)
 
-closeBtn.MouseButton1Click:Connect(function()
-	stopAura()
-	gui:Destroy()
+TitleBar.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
 end)
-
-----------------------------------------------------------------
--- BARRA DE POTENCIA
-----------------------------------------------------------------
-local dragging = false
-
-local function updatePower(inputX)
-	local rel = math.clamp((inputX - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-	power = math.floor(rel * 100)
-	fill.Size = UDim2.new(rel, 0, 1, 0)
-	knob.Position = UDim2.new(rel, 0, 0.5, 0)
-	powerLabel.Text = "Potencia: " .. power .. "%"
-end
-
-local function beginDrag(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1
-		or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		frame.Draggable = false
-		updatePower(input.Position.X)
-	end
-end
-
-bar.InputBegan:Connect(beginDrag)
-knob.InputBegan:Connect(beginDrag)
 
 UserInputService.InputChanged:Connect(function(input)
-	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-		or input.UserInputType == Enum.UserInputType.Touch) then
-		updatePower(input.Position.X)
-	end
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
 end)
 
-UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1
-		or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = false
-		frame.Draggable = true
-	end
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    Container.Visible = not minimized
+    MainFrame.Size = minimized and UDim2.new(0, 175, 0, 30) or UDim2.new(0, 175, 0, 235)
+    MinBtn.Text = minimized and "+" or "-"
 end)
+
+-- Función auxiliar para crear botones
+local function crearBoton(texto)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 34)
+    btn.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+    btn.Text = texto .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(230, 230, 230)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.Parent = Container
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 7)
+    corner.Parent = btn
+    return btn
+end
+
+local btn1 = crearBoton("1. Paso Lento / Anim Rápida")
+local btn2 = crearBoton("2. Flash / Anim Lenta")
+local btn3 = crearBoton("3. Emote Saludo")
+local btn4 = crearBoton("4. Emote Baile")
+local btn5 = crearBoton("5. Emote Risa")
+
+-- Variables de estado
+local modo1 = false
+local modo2 = false
+local emoteTracks = {}
+
+local colorON = Color3.fromRGB(46, 170, 90)
+local colorOFF
